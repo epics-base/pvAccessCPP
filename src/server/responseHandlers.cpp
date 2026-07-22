@@ -348,10 +348,11 @@ void ServerSearchHandler::handleResponse(osiSockAddr* responseFrom,
         {
             transport->ensureData(4);
             const int32 cid = payloadBuffer->getInt();
-            const string name = SerializeHelper::deserializeString(payloadBuffer, transport.get());
 
-            // Ignore over-length names
-            if (allowed && name.size() > 0 && name.size() <= MAX_CHANNEL_NAME_LENGTH)
+            const string name = deserializeStringLimited(payloadBuffer,
+                    transport.get(), MAX_CHANNEL_NAME_LENGTH);
+
+            if (allowed && name.size() > 0)
             {
                 const std::vector<ChannelProvider::shared_pointer>& _providers = _context->getChannelProviders();
 
@@ -539,6 +540,19 @@ private:
     epics::pvData::Event _waitEvent;
 
 };
+
+string deserializeStringLimited(pvData::ByteBuffer *buffer, pvData::DeserializableControl *control, std::size_t max)
+{
+// available from pvDataCPP >= 8.0.8
+#ifdef DESERIALIZE_STRING_HAS_LIMIT
+    return SerializeHelper::deserializeString(buffer, control, max);
+#else
+    string name = SerializeHelper::deserializeString(buffer, control);
+    if(name.size() > max)
+        THROW_BASE_EXCEPTION("string too long");
+    return name;
+#endif
+}
 
 }}
 namespace {
@@ -740,7 +754,7 @@ void ServerCreateChannelHandler::handleResponse(osiSockAddr* responseFrom,
     }
     const pvAccessID cid = payloadBuffer->getInt();
 
-    string channelName = SerializeHelper::deserializeString(payloadBuffer, transport.get());
+    string channelName = deserializeStringLimited(payloadBuffer, transport.get(), MAX_CHANNEL_NAME_LENGTH);
     if (channelName.size() == 0)
     {
         LOG(logLevelDebug,"Zero length channel name, disconnecting client: %s", transport->getRemoteName().c_str());

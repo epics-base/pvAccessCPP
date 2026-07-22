@@ -20,6 +20,10 @@
 namespace epics {
 namespace pvAccess {
 
+// SerializeHelper::deserializeString() with a limit applied
+std::string deserializeStringLimited(
+    epics::pvData::ByteBuffer* buffer, epics::pvData::DeserializableControl* control, std::size_t max = 0x7fffffff);
+
 /**
  */
 class AbstractServerResponseHandler : public ResponseHandler {
