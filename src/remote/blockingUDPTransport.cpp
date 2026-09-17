@@ -326,6 +326,23 @@ void BlockingUDPTransport::run() {
     }
 }
 
+namespace {
+// Only these application messages are defined for the UDP transport.
+bool isDatagramCommand(int8 command)
+{
+    switch(command) {
+    case CMD_BEACON:
+    case CMD_ECHO:
+    case CMD_SEARCH:
+    case CMD_SEARCH_RESPONSE:
+    //case CMD_ORIGIN_TAG: // special handling in BlockingUDPTransport::processBuffer()
+        return true;
+    default:
+        return false;
+    }
+}
+} // namespace
+
 bool BlockingUDPTransport::processBuffer(Transport::shared_pointer const & transport,
         osiSockAddr& fromAddress, ByteBuffer* receiveBuffer) {
 
@@ -415,12 +432,21 @@ bool BlockingUDPTransport::processBuffer(Transport::shared_pointer const & trans
                 }
             }
         }
-        else
+        else if (likely(isDatagramCommand(command)))
         {
             // handle
             _responseHandler->handleResponse(&fromAddress, transport,
                                              version, command, payloadSize,
                                              &_receiveBuffer);
+        }
+        else if(pvAccessIsLoggable(logLevelDebug))
+        {
+            char strBuffer[64];
+            sockAddrToDottedIP(&fromAddress.sa, strBuffer, sizeof(strBuffer));
+            LOG(logLevelDebug, "UDP %s command %u not valid for UDP, from %s",
+                _remoteName.c_str(), (unsigned)(0xFF&command), strBuffer);
+            // TCP commands in a UDP packet is invalid.  Terminate further processing.
+            return false;
         }
 
         // set position (e.g. in case handler did not read all)
