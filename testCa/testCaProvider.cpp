@@ -11,6 +11,7 @@
 #include <cstring>
 #include <cstdio>
 
+#include <epicsThread.h>
 #include <epicsUnitTest.h>
 #include <testMain.h>
 #include <epicsVersion.h>
@@ -672,6 +673,9 @@ void TestClient::stopEvents()
 
 // --------------------- TestIoc ---------------------
 
+// Set when the IOC is running inside this process
+static bool iocInProcess = false;
+
 class TestIoc;
 typedef std::tr1::shared_ptr<TestIoc> TestIocPtr;
 
@@ -709,10 +713,12 @@ void TestIocUnit::start()
     eltc(0);
     testIocInitOk();
     eltc(1);
+    iocInProcess = true;
 }
 
 void TestIocUnit::shutdown()
 {
+    iocInProcess = false;
     testIocShutdownOk();
     // FIXME: We should run testdbCleanup() here but that causes
     // Windows test-runs to fail, returning a weird status code.
@@ -836,11 +842,245 @@ void testClientTypes(void)
     checkClient("DBRbinaryout", "1");
 }
 
+// --------------------- Late replies ---------------------
+//
+// A client may destroy a ChannelGet or ChannelPut while the CA reply to
+// one of its requests is outstanding, and keep the channel. The provider
+// must then drop that reply. Giving it to the destroyed operation is a
+// use-after-free, which does not reliably fail an ordinary run of this
+// program. Run it under AddressSanitizer or valgrind to see that.
+
+class LateReplyRequester :
+    public ChannelGetRequester,
+    public ChannelPutRequester,
+    public std::tr1::enable_shared_from_this<LateReplyRequester>
+{
+public:
+    POINTER_DEFINITIONS(LateReplyRequester);
+    virtual string getRequesterName() { return "LateReplyRequester"; }
+    virtual void message(string const & message, MessageType messageType) {}
+
+    // public ChannelGetRequester
+    virtual void channelGetConnect(
+        const Status& status,
+        ChannelGet::shared_pointer const & channelGet,
+        Structure::const_shared_pointer const & structure)
+    {
+        connectStatus = status;
+        connected.signal();
+    }
+    virtual void getDone(
+        const Status& status,
+        ChannelGet::shared_pointer const & channelGet,
+        PVStructure::shared_pointer const & pvStructure,
+        BitSet::shared_pointer const & bitSet)
+    {
+        replyStatus = status;
+        replied.signal();
+    }
+
+    // public ChannelPutRequester
+    virtual void channelPutConnect(
+        const Status& status,
+        ChannelPut::shared_pointer const & channelPut,
+        Structure::const_shared_pointer const & structure)
+    {
+        putStructure = structure;
+        connectStatus = status;
+        connected.signal();
+    }
+    virtual void putDone(
+        const Status& status,
+        ChannelPut::shared_pointer const & channelPut)
+    {
+        replyStatus = status;
+        replied.signal();
+    }
+    virtual void getDone(
+        const Status& status,
+        ChannelPut::shared_pointer const & channelPut,
+        PVStructure::shared_pointer const & pvStructure,
+        BitSet::shared_pointer const & bitSet)
+    {
+        replyStatus = status;
+        replied.signal();
+    }
+
+    ChannelGet::shared_pointer createGet(TestChannelPtr const & testChannel)
+    {
+        PVStructurePtr pvRequest(createRequest("value"));
+        ChannelGet::shared_pointer channelGet(
+            testChannel->getChannel()->createChannelGet(shared_from_this(), pvRequest));
+        if (!channelGet || !waitConnect())
+            testAbort("ChannelGet for %s failed",
+                testChannel->getChannelName().c_str());
+        return channelGet;
+    }
+    // A put of this ChannelPut is a put with completion: its reply
+    // comes when the record has finished processing.
+    ChannelPut::shared_pointer createPut(TestChannelPtr const & testChannel)
+    {
+        PVStructurePtr pvRequest(createRequest("record[block=true]field(value)"));
+        ChannelPut::shared_pointer channelPut(
+            testChannel->getChannel()->createChannelPut(shared_from_this(), pvRequest));
+        if (!channelPut || !waitConnect())
+            testAbort("ChannelPut for %s failed",
+                testChannel->getChannelName().c_str());
+        return channelPut;
+    }
+    void put(ChannelPut::shared_pointer const & channelPut, double value)
+    {
+        PVStructurePtr pvStructure(
+            PVDataCreate::getPVDataCreate()->createPVStructure(putStructure));
+        PVDoublePtr pvValue(pvStructure->getSubField<PVDouble>("value"));
+        if (!pvValue)
+            testAbort("LateReplyRequester::put needs a double value");
+        pvValue->put(value);
+        BitSetPtr bitSet(new BitSet(
+            static_cast<uint32>(pvStructure->getNumberFields())));
+        bitSet->set(static_cast<uint32>(pvValue->getFieldOffset()));
+        channelPut->put(pvStructure, bitSet);
+    }
+    bool waitReply()
+    {
+        return replied.wait(OPERATION_TIMEOUT) && replyStatus.isOK();
+    }
+    // True if a reply has arrived since the last waitReply() or gotReply()
+    bool gotReply()
+    {
+        return replied.tryWait();
+    }
+private:
+    bool waitConnect()
+    {
+        return connected.wait(CONNECTION_TIMEOUT) && connectStatus.isOK();
+    }
+
+    Structure::const_shared_pointer putStructure;
+    Event connected;
+    Status connectStatus;
+    Event replied;
+    Status replyStatus;
+};
+
+// The provider may hold a reference for a moment longer than the test
+template <class T>
+bool expires(std::tr1::weak_ptr<T> const & weak)
+{
+    for (int i = 0; i < 100 && !weak.expired(); i++)
+        epicsThreadSleep(0.1);
+    return weak.expired();
+}
+
+// A put with completion to this takes a while, see testCaProvider.db.
+// CA does the puts with completion of a channel one after the other.
+static const char slowPut[] = "DBRslowPut.A";
+
+// The operation and its channel are destroyed with the put reply
+// outstanding. CA never delivers that reply, and the provider must not
+// keep the operation or the channel for it.
+void testChannelDestroyedBeforePutReply()
+{
+    testDiag("Channel and ChannelPut destroyed before the put reply");
+    TestChannelPtr testChannel(TestChannel::create(slowPut));
+    LateReplyRequester::shared_pointer requester(new LateReplyRequester());
+
+    ChannelPut::shared_pointer channelPut(requester->createPut(testChannel));
+    requester->put(channelPut, 1.0);
+
+    ChannelPut::weak_pointer weakPut(channelPut);
+    Channel::weak_pointer weakChannel(testChannel->getChannel());
+    channelPut.reset();
+    testChannel.reset();
+    testOk(expires(weakPut) && expires(weakChannel),
+        "Channel and ChannelPut destroyed");
+}
+
+void testLatePutReply()
+{
+    testDiag("ChannelPut destroyed before its put reply");
+    TestChannelPtr testChannel(TestChannel::create(slowPut));
+    LateReplyRequester::shared_pointer requester(new LateReplyRequester());
+
+    ChannelPut::shared_pointer channelPut(requester->createPut(testChannel));
+    requester->put(channelPut, 2.0);
+
+    ChannelPut::weak_pointer weakPut(channelPut);
+    channelPut.reset();
+    testOk(expires(weakPut) && !requester->gotReply(),
+        "ChannelPut destroyed, put reply outstanding");
+
+    // The reply to the next put with completion on the channel arrives
+    // after the late reply
+    LateReplyRequester::shared_pointer nextRequester(new LateReplyRequester());
+    ChannelPut::shared_pointer nextPut(nextRequester->createPut(testChannel));
+    nextRequester->put(nextPut, 3.0);
+    testOk(nextRequester->waitReply(), "Next put completed");
+    testOk(!requester->gotReply(), "Late put reply not delivered");
+}
+
+// CA answers a get from an IOC inside this process before the request
+// returns, so that reply is never late. The next two tests need an IOC
+// in another process, which this program uses if TESTCAP_USE_SYSTEM is
+// set. The reply is then late unless it overtakes this thread, which is
+// possible but most unlikely.
+
+void testLateGetReply()
+{
+    testDiag("ChannelGet destroyed before its get reply");
+    if (iocInProcess) {
+        testSkip(1, "Needs an IOC in another process");
+        return;
+    }
+    TestChannelPtr testChannel(TestChannel::create("DBRdoubleout"));
+    LateReplyRequester::shared_pointer requester(new LateReplyRequester());
+
+    ChannelGet::shared_pointer channelGet(requester->createGet(testChannel));
+    channelGet->get();
+    channelGet.reset();
+
+    // The reply to the next get on the channel arrives after the late reply
+    LateReplyRequester::shared_pointer nextRequester(new LateReplyRequester());
+    ChannelGet::shared_pointer nextGet(nextRequester->createGet(testChannel));
+    nextGet->get();
+    testOk(nextRequester->waitReply(), "Next get completed");
+}
+
+void testLatePutGetReply()
+{
+    testDiag("ChannelPut destroyed before its get reply");
+    if (iocInProcess) {
+        testSkip(1, "Needs an IOC in another process");
+        return;
+    }
+    TestChannelPtr testChannel(TestChannel::create("DBRdoubleout"));
+    LateReplyRequester::shared_pointer requester(new LateReplyRequester());
+
+    ChannelPut::shared_pointer channelPut(requester->createPut(testChannel));
+    channelPut->get();
+    channelPut.reset();
+
+    // The reply to the next get on the channel arrives after the late reply
+    LateReplyRequester::shared_pointer nextRequester(new LateReplyRequester());
+    ChannelPut::shared_pointer nextPut(nextRequester->createPut(testChannel));
+    nextPut->get();
+    testOk(nextRequester->waitReply(), "Next get completed");
+}
+
+void testLateReplies(void)
+{
+    testChannelDestroyedBeforePutReply();
+    testLatePutReply();
+    testLateGetReply();
+    testLatePutGetReply();
+}
+
 #define TEST_CLIENT_TYPES(TestIocType) { \
     testDiag("=== " #TestIocType " ==="); \
     TestIocPtr testIoc = TestIocPtr(new TestIocType()); \
     testIoc->start(); \
     testClientTypes(); \
+    testLateReplies(); \
     testIoc->shutdown(); \
 }
 
@@ -855,12 +1095,12 @@ MAIN(testCaProvider)
 #if HAS_DBUNITTEST
         // Set TESTCAP_USE_SYSTEM in environment to use other impl.
         if (!getenv("TESTCAP_USE_SYSTEM")) {
-            testPlan(143);
+            testPlan(149);
             TEST_CLIENT_TYPES(TestIocUnit)
         } else
 #endif
         if (HAS_SYSTEM) {
-            testPlan(145);
+            testPlan(151);
             TEST_CLIENT_TYPES(TestIocSoft)
         }
         else {
