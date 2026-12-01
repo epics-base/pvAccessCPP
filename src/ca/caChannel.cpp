@@ -5,8 +5,11 @@
  */
 
 
+#include <map>
+
 #include <epicsMutex.h>
 #include <epicsGuard.h>     // Needed for 3.15 builds
+#include <epicsThread.h>
 #include <pv/standardField.h>
 #include <pv/pvAccess.h>
 
@@ -22,6 +25,104 @@ using std::endl;
 namespace epics {
 namespace pvAccess {
 namespace ca {
+
+/* The replies to CA get and put callback requests that are outstanding.
+ *
+ * A client may destroy a ChannelGet or ChannelPut while a reply to it
+ * is outstanding and keep the channel, and CA has no call to withdraw
+ * such a request. So the user argument of the CA callback must not be a
+ * pointer to the operation. It is a token instead, which leads to the
+ * operation only if that still exists. A reply for an operation that
+ * has been destroyed is dropped.
+ *
+ * CA calls the callback of a request once, unless the channel is
+ * cleared before that. Then it never does. So a channel removes the
+ * tokens that are left when it is destroyed. Its operations no longer
+ * exist by then, each of them holds a reference to the channel.
+ *
+ * The tokens are not kept in the operation or its channel, so that a
+ * callback touches neither before it knows that the operation exists.
+ */
+namespace {
+
+class PendingReplies
+{
+public:
+    // Returns the token for a reply to operation, which is the user
+    // argument for the CA request.
+    void *add(const CAChannel *channel, NotifierClientPtr const & operation)
+    {
+        epicsGuard<epicsMutex> G(mutex);
+        do {
+            ++lastToken;
+        } while (lastToken == 0 || replies.find(lastToken) != replies.end());
+        replies[lastToken] = Reply(channel, operation);
+        return reinterpret_cast<void *>(lastToken);
+    }
+
+    // Removes the token. Returns its operation, or NULL if the token
+    // is not known or the operation has been destroyed.
+    NotifierClientPtr take(void *token)
+    {
+        NotifierClientWPtr operation;
+        {
+            epicsGuard<epicsMutex> G(mutex);
+            replies_t::iterator it(replies.find(reinterpret_cast<size_t>(token)));
+            if (it == replies.end())
+                return NotifierClientPtr();
+            operation = it->second.second;
+            replies.erase(it);
+        }
+        return operation.lock();
+    }
+
+    // Removes all tokens of the channel.
+    void removeAll(const CAChannel *channel)
+    {
+        epicsGuard<epicsMutex> G(mutex);
+        replies_t::iterator it(replies.begin());
+        while (it != replies.end()) {
+            if (it->second.first == channel)
+                replies.erase(it++);
+            else
+                ++it;
+        }
+    }
+
+    static PendingReplies & instance();
+
+private:
+    PendingReplies() : lastToken(0) {}
+
+    // The channel is only compared, never used
+    typedef std::pair<const CAChannel *, NotifierClientWPtr> Reply;
+    typedef std::map<size_t, Reply> replies_t;
+
+    epicsMutex mutex;
+    replies_t replies;
+    size_t lastToken;
+
+    static void init(void *);
+    static PendingReplies *theInstance;
+};
+
+PendingReplies *PendingReplies::theInstance = 0;
+
+// The instance is never deleted. Callbacks may still run when the
+// process exits.
+void PendingReplies::init(void *)
+{
+    theInstance = new PendingReplies();
+}
+
+PendingReplies & PendingReplies::instance()
+{
+    static epicsThreadOnceId once = EPICS_THREAD_ONCE_INIT;
+    epicsThreadOnce(&once, &PendingReplies::init, 0);
+    return *theInstance;
+}
+
+} // namespace
 
 
 CAChannel::shared_pointer CAChannel::create(CAChannelProvider::shared_pointer const & channelProvider,
@@ -147,6 +248,8 @@ void CAChannel::activate(short priority)
 CAChannel::~CAChannel()
 {
     disconnectChannel();
+    // No operation is left that a reply could be for
+    PendingReplies::instance().removeAll(this);
 }
 
 void CAChannel::disconnectChannel()
@@ -415,8 +518,10 @@ extern "C" {
 
 static void ca_get_handler(struct event_handler_args args)
 {
-    CAChannelGet *channelGet = static_cast<CAChannelGet*>(args.usr);
-    channelGet->getDone(args);
+    CAChannelGetPtr channelGet(std::tr1::static_pointer_cast<CAChannelGet>(
+        PendingReplies::instance().take(args.usr)));
+    if (channelGet)
+        channelGet->getDone(args);
 }
 
 } // extern "C"
@@ -442,11 +547,14 @@ void CAChannelGet::get()
     if (!getRequester) return;
     bitSet->clear();
     Attach to(ca_context);
+    void *reply = PendingReplies::instance().add(channel.get(), shared_from_this());
     int result = ca_array_get_callback(dbdToPv->getRequestType(),
          0,
-         channel->getChannelID(), ca_get_handler, this);
+         channel->getChannelID(), ca_get_handler, reply);
     if (result == ECA_NORMAL)
         result = ca_flush_io();
+    else
+        PendingReplies::instance().take(reply);     // No reply will come
     if (result != ECA_NORMAL) {
         string mess("CAChannelGet::get ");
         mess += channel->getChannelName() + " message " + ca_message(result);
@@ -527,14 +635,18 @@ extern "C" {
 
 static void ca_put_handler(struct event_handler_args args)
 {
-    CAChannelPut *channelPut = static_cast<CAChannelPut*>(args.usr);
-    channelPut->putDone(args);
+    CAChannelPutPtr channelPut(std::tr1::static_pointer_cast<CAChannelPut>(
+        PendingReplies::instance().take(args.usr)));
+    if (channelPut)
+        channelPut->putDone(args);
 }
 
 static void ca_put_get_handler(struct event_handler_args args)
 {
-    CAChannelPut *channelPut = static_cast<CAChannelPut*>(args.usr);
-    channelPut->getDone(args);
+    CAChannelPutPtr channelPut(std::tr1::static_pointer_cast<CAChannelPut>(
+        PendingReplies::instance().take(args.usr)));
+    if (channelPut)
+        channelPut->getDone(args);
 }
 
 } // extern "C"
@@ -549,8 +661,13 @@ void CAChannelPut::put(PVStructure::shared_pointer const & pvPutStructure,
        epicsGuard<epicsMutex> G(mutex);
        isPut = true;
     }
-    putStatus = dbdToPv->putToDBD(channel,pvPutStructure,block,&ca_put_handler,this);
+    // Only a put with completion has a reply
+    void *reply = block ?
+        PendingReplies::instance().add(channel.get(), shared_from_this()) : 0;
+    putStatus = dbdToPv->putToDBD(channel,pvPutStructure,block,&ca_put_handler,reply);
     if (!block || !putStatus.isOK()) {
+        if (block)
+            PendingReplies::instance().take(reply);     // No reply will come
         EXCEPTION_GUARD(putRequester->putDone(putStatus, shared_from_this()));
     }
 }
@@ -601,11 +718,14 @@ void CAChannelPut::get()
 
     bitSet->clear();
     Attach to(ca_context);
+    void *reply = PendingReplies::instance().add(channel.get(), shared_from_this());
     int result = ca_array_get_callback(dbdToPv->getRequestType(),
          0,
-         channel->getChannelID(), ca_put_get_handler, this);
+         channel->getChannelID(), ca_put_get_handler, reply);
     if (result == ECA_NORMAL)
         result = ca_flush_io();
+    else
+        PendingReplies::instance().take(reply);     // No reply will come
     if (result != ECA_NORMAL) {
         string mess("CAChannelPut::get ");
         mess += channel->getChannelName() + " message " +ca_message(result);

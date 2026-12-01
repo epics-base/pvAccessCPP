@@ -276,3 +276,12 @@ record(waveform,"DBRdoubleArray") {
     field(HOPR, "1000")
     field(LOPR, "-1000")
 }
+
+# A put with completion to DBRslowPut.A is done when the record has
+# finished processing, which is ODLY seconds after it started. More
+# puts with completion to it in that time are done one after the other.
+record(calcout, "DBRslowPut") {
+    field(DESC, "slow put")
+    field(CALC, "A")
+    field(ODLY, "0.5")
+}
