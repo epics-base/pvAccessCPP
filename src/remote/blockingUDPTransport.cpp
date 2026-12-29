@@ -382,6 +382,9 @@ bool BlockingUDPTransport::processBuffer(Transport::shared_pointer const & trans
         // TODO check this cast (size_t must be 32-bit)
         size_t payloadSize = receiveBuffer->getInt();
 
+        if (payloadSize > 0xffff)
+            return false; // not possible with UDP.
+
         // control message check (skip message)
         if (flags & 0x01)
             continue;
@@ -396,7 +399,7 @@ bool BlockingUDPTransport::processBuffer(Transport::shared_pointer const & trans
         if (unlikely(command == CMD_ORIGIN_TAG))
         {
             // enabled?
-            if (!_tappedNIF.empty())
+            if (!_tappedNIF.empty() && payloadSize >= 16)
             {
                 // 128-bit IPv6 address
                 osiSockAddr originNIFAddress;
