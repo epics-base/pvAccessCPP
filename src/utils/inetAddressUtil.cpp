@@ -51,6 +51,7 @@ bool decodeAsIPv6Address(ByteBuffer* buffer, osiSockAddr* address) {
 
     // IPv4 compatible IPv6 address expected
     // first 80-bit are 0
+    if (buffer->getRemaining() < 16) return false;
     if (buffer->getLong() != 0) return false;
     if (buffer->getShort() != 0) return false;
     int16 ffff = buffer->getShort();
