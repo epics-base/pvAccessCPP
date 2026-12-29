@@ -77,6 +77,8 @@ static PVField::shared_pointer reuseOrCreatePVField(
     Field::const_shared_pointer const & field,
     PVField::shared_pointer const & existingPVField)
 {
+    if (!field)
+        THROW_BASE_EXCEPTION("NULL field");
     if (existingPVField.get() && *field == *existingPVField->getField())
         return existingPVField;
     else
@@ -594,6 +596,8 @@ public:
             arguments->getSubField<PVStructure>("query") :
             arguments
         );
+        if(!args)
+            throw RPCRequestException(Status::STATUSTYPE_ERROR, "Unable to extract \"query\" from arguments");
 
         // help support
         if (args->getSubField("help"))
@@ -1915,6 +1919,10 @@ void ServerMonitorRequesterImpl::activate(PVStructure::shared_pointer const & pv
 
 void ServerMonitorRequesterImpl::monitorConnect(const Status& status, Monitor::shared_pointer const & monitor, epics::pvData::StructureConstPtr const & structure)
 {
+    if(!monitor)
+        THROW_BASE_EXCEPTION("monitorConnect() requires monitor in all cases");
+    if(status.isOK() && !structure)
+        THROW_BASE_EXCEPTION("successful monitorConnect() requires structure");
     {
         Lock guard(_mutex);
         _status = status;
@@ -2119,6 +2127,8 @@ void ServerMonitorRequesterImpl::ack(size_t cnt)
 
         mon = _channelMonitor;
     }
+    if(!mon)
+        return; // destruction in progress
 
     for(acking_t::iterator it(acking.begin()), end(acking.end()); it!=end; ++it) {
         mon->release(*it);
