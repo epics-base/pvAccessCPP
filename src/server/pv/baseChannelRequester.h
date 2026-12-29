@@ -33,8 +33,7 @@ public:
     bool startRequest(epics::pvData::int32 qos);
     void stopRequest();
     epics::pvData::int32 getPendingRequest();
-    //! The Operation associated with this Requester, except for GetField and Monitor (which are special snowflakes...)
-    virtual std::tr1::shared_ptr<ChannelRequest> getOperation() =0;
+    virtual void cancelRequest() =0;
     virtual std::string getRequesterName() OVERRIDE FINAL;
     virtual void message(std::string const & message, epics::pvData::MessageType messageType) OVERRIDE FINAL;
     static void message(Transport::shared_pointer const & transport, const pvAccessID ioid, const std::string message, const epics::pvData::MessageType messageType);

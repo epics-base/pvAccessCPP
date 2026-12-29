@@ -317,8 +317,7 @@ public:
                          epics::pvData::BitSet::shared_pointer const & bitSet) OVERRIDE FINAL;
     virtual void destroy() OVERRIDE FINAL;
 
-    ChannelGet::shared_pointer getChannelGet();
-    virtual std::tr1::shared_ptr<ChannelRequest> getOperation() OVERRIDE FINAL { return getChannelGet(); }
+    virtual void cancelRequest() OVERRIDE FINAL;
 
     virtual void send(epics::pvData::ByteBuffer* buffer, TransportSendControl* control) OVERRIDE FINAL;
 private:
@@ -327,6 +326,7 @@ private:
     epics::pvData::PVStructure::shared_pointer _pvStructure;
     epics::pvData::BitSet::shared_pointer _bitSet;
     epics::pvData::Status _status;
+    friend class ServerGetHandler;
 };
 
 
@@ -374,8 +374,7 @@ public:
                          epics::pvData::BitSet::shared_pointer const & bitSet) OVERRIDE FINAL;
     virtual void destroy() OVERRIDE FINAL;
 
-    ChannelPut::shared_pointer getChannelPut();
-    virtual std::tr1::shared_ptr<ChannelRequest> getOperation() OVERRIDE FINAL { return getChannelPut(); }
+    virtual void cancelRequest() OVERRIDE FINAL;
 
     epics::pvData::BitSet::shared_pointer getPutBitSet();
     epics::pvData::PVStructure::shared_pointer getPutPVStructure();
@@ -386,6 +385,7 @@ private:
     epics::pvData::BitSet::shared_pointer _bitSet;
     epics::pvData::PVStructure::shared_pointer _pvStructure;
     epics::pvData::Status _status;
+    friend class ServerPutHandler;
 };
 
 /****************************************************************************************/
@@ -438,8 +438,7 @@ public:
                             epics::pvData::BitSet::shared_pointer const & bitSet) OVERRIDE FINAL;
     virtual void destroy() OVERRIDE FINAL;
 
-    ChannelPutGet::shared_pointer getChannelPutGet();
-    virtual std::tr1::shared_ptr<ChannelRequest> getOperation() OVERRIDE FINAL { return getChannelPutGet(); }
+    virtual void cancelRequest() OVERRIDE FINAL;
 
     epics::pvData::PVStructure::shared_pointer getPutGetPVStructure();
     epics::pvData::BitSet::shared_pointer getPutGetBitSet();
@@ -453,6 +452,7 @@ private:
     epics::pvData::PVStructure::shared_pointer _pvGetStructure;
     epics::pvData::BitSet::shared_pointer _pvGetBitSet;
     epics::pvData::Status _status;
+    friend class ServerPutGetHandler;
 };
 
 
@@ -500,8 +500,7 @@ public:
     virtual void monitorEvent(Monitor::shared_pointer const & monitor) OVERRIDE FINAL;
     virtual void destroy() OVERRIDE FINAL;
 
-    Monitor::shared_pointer getChannelMonitor();
-    virtual std::tr1::shared_ptr<ChannelRequest> getOperation() OVERRIDE FINAL { return std::tr1::shared_ptr<ChannelRequest>(); }
+    virtual void cancelRequest() OVERRIDE FINAL;
 
     virtual void send(epics::pvData::ByteBuffer* buffer, TransportSendControl* control) OVERRIDE FINAL;
     void ack(size_t cnt);
@@ -519,6 +518,7 @@ private:
     window_t _window_closed;
     bool _unlisten;
     bool _pipeline; // const after activate()
+    friend class ServerMonitorHandler;
 };
 
 
@@ -573,8 +573,7 @@ public:
                                std::size_t length) OVERRIDE FINAL;
     virtual void destroy() OVERRIDE FINAL;
 
-    ChannelArray::shared_pointer getChannelArray();
-    virtual std::tr1::shared_ptr<ChannelRequest> getOperation() OVERRIDE FINAL { return getChannelArray(); }
+    virtual void cancelRequest() OVERRIDE FINAL;
 
     epics::pvData::PVArray::shared_pointer getPVArray();
     virtual void send(epics::pvData::ByteBuffer* buffer, TransportSendControl* control) OVERRIDE FINAL;
@@ -586,6 +585,8 @@ private:
 
     std::size_t _length;
     epics::pvData::Status _status;
+
+    friend class ServerArrayHandler;
 };
 
 /****************************************************************************************/
@@ -670,8 +671,7 @@ public:
     virtual void processDone(const epics::pvData::Status& status, ChannelProcess::shared_pointer const & channelProcess) OVERRIDE FINAL;
     virtual void destroy() OVERRIDE FINAL;
 
-    ChannelProcess::shared_pointer getChannelProcess();
-    virtual std::tr1::shared_ptr<ChannelRequest> getOperation() OVERRIDE FINAL { return getChannelProcess(); }
+    virtual void cancelRequest() OVERRIDE FINAL;
 
     virtual void send(epics::pvData::ByteBuffer* buffer, TransportSendControl* control) OVERRIDE FINAL;
 
@@ -679,6 +679,7 @@ private:
     // Note: this forms a reference loop, which is broken in destroy()
     ChannelProcess::shared_pointer _channelProcess;
     epics::pvData::Status _status;
+    friend class ServerProcessHandler;
 };
 
 /****************************************************************************************/
@@ -713,11 +714,10 @@ public:
                                 std::tr1::shared_ptr<ServerChannel> const & channel, const pvAccessID ioid,
                                 Transport::shared_pointer const & transport);
 
-    virtual std::tr1::shared_ptr<ChannelRequest> getOperation() OVERRIDE FINAL { return std::tr1::shared_ptr<ChannelRequest>(); }
-
     virtual ~ServerGetFieldRequesterImpl() {}
     virtual void getDone(const epics::pvData::Status& status, epics::pvData::FieldConstPtr const & field) OVERRIDE FINAL;
     virtual void destroy() OVERRIDE FINAL;
+    virtual void cancelRequest() OVERRIDE FINAL;
     virtual void send(epics::pvData::ByteBuffer* buffer, TransportSendControl* control) OVERRIDE FINAL;
 private:
     bool done;
@@ -788,11 +788,7 @@ public:
                              ChannelRPC::shared_pointer const & channelRPC,
                              epics::pvData::PVStructure::shared_pointer const & pvResponse) OVERRIDE FINAL;
     virtual void destroy() OVERRIDE FINAL;
-    /**
-     * @return the channelRPC
-     */
-    ChannelRPC::shared_pointer getChannelRPC();
-    virtual std::tr1::shared_ptr<ChannelRequest> getOperation() OVERRIDE FINAL { return getChannelRPC(); }
+    virtual void cancelRequest() OVERRIDE FINAL;
 
     virtual void send(epics::pvData::ByteBuffer* buffer, TransportSendControl* control) OVERRIDE FINAL;
 private:
@@ -800,6 +796,7 @@ private:
     ChannelRPC::shared_pointer _channelRPC;
     epics::pvData::PVStructure::shared_pointer _pvResponse;
     epics::pvData::Status _status;
+    friend class ServerRPCHandler;
 };
 
 

@@ -1063,7 +1063,7 @@ void ServerGetHandler::handleResponse(osiSockAddr* responseFrom,
     {
         const bool lastRequest = (QOS_DESTROY & qosCode) != 0;
 
-        ServerChannelGetRequesterImpl::shared_pointer request = static_pointer_cast<ServerChannelGetRequesterImpl>(channel->getRequest(ioid));
+        ServerChannelGetRequesterImpl::shared_pointer request = dynamic_pointer_cast<ServerChannelGetRequesterImpl>(channel->getRequest(ioid));
         if (!request)
         {
             BaseChannelRequester::sendFailureMessage((int8)CMD_GET, transport, ioid, qosCode, BaseChannelRequester::badIOIDStatus);
@@ -1077,7 +1077,12 @@ void ServerGetHandler::handleResponse(osiSockAddr* responseFrom,
             return;
         }
 
-        ChannelGet::shared_pointer channelGet = request->getChannelGet();
+        ChannelGet::shared_pointer channelGet;
+        {
+            Lock L(request->_mutex);
+            if(!(channelGet = request->_channelGet))
+                return;
+        }
         if (lastRequest)
             channelGet->lastRequest();
         channelGet->get();
@@ -1199,9 +1204,15 @@ void ServerChannelGetRequesterImpl::destroy()
         channelGet->destroy();
 }
 
-ChannelGet::shared_pointer ServerChannelGetRequesterImpl::getChannelGet()
+void ServerChannelGetRequesterImpl::cancelRequest()
 {
-    return _channelGet;
+    ChannelGet::shared_pointer cg;
+    {
+        Lock guard(_mutex);
+        cg = _channelGet;
+    }
+    if(cg)
+        cg->cancel();
 }
 
 // TODO get rid of all these mutex-es
@@ -1296,7 +1307,7 @@ void ServerPutHandler::handleResponse(osiSockAddr* responseFrom,
         const bool lastRequest = (QOS_DESTROY & qosCode) != 0;
         const bool get = (QOS_GET & qosCode) != 0;
 
-        ServerChannelPutRequesterImpl::shared_pointer request = static_pointer_cast<ServerChannelPutRequesterImpl>(channel->getRequest(ioid));
+        ServerChannelPutRequesterImpl::shared_pointer request = dynamic_pointer_cast<ServerChannelPutRequesterImpl>(channel->getRequest(ioid));
         if (!request.get())
         {
             BaseChannelRequester::sendFailureMessage((int8)CMD_PUT, transport, ioid, qosCode, BaseChannelRequester::badIOIDStatus);
@@ -1310,7 +1321,12 @@ void ServerPutHandler::handleResponse(osiSockAddr* responseFrom,
             return;
         }
 
-        ChannelPut::shared_pointer channelPut = request->getChannelPut();
+        ChannelPut::shared_pointer channelPut;
+        {
+            Lock L(request->_mutex);
+            if(!(channelPut = request->_channelPut))
+                return;
+        }
 
         if (lastRequest)
             channelPut->lastRequest();
@@ -1431,10 +1447,15 @@ void ServerChannelPutRequesterImpl::destroy()
         channelPut->destroy();
 }
 
-ChannelPut::shared_pointer ServerChannelPutRequesterImpl::getChannelPut()
+void ServerChannelPutRequesterImpl::cancelRequest()
 {
-    //Lock guard(_mutex);
-    return _channelPut;
+    ChannelPut::shared_pointer cg;
+    {
+        Lock guard(_mutex);
+        cg = _channelPut;
+    }
+    if(cg)
+        cg->cancel();
 }
 
 BitSet::shared_pointer ServerChannelPutRequesterImpl::getPutBitSet()
@@ -1533,7 +1554,7 @@ void ServerPutGetHandler::handleResponse(osiSockAddr* responseFrom,
         const bool getGet = (QOS_GET & qosCode) != 0;
         const bool getPut = (QOS_GET_PUT & qosCode) != 0;
 
-        ServerChannelPutGetRequesterImpl::shared_pointer request = static_pointer_cast<ServerChannelPutGetRequesterImpl>(channel->getRequest(ioid));
+        ServerChannelPutGetRequesterImpl::shared_pointer request = dynamic_pointer_cast<ServerChannelPutGetRequesterImpl>(channel->getRequest(ioid));
         if (!request.get())
         {
             BaseChannelRequester::sendFailureMessage((int8)CMD_PUT_GET, transport, ioid, qosCode, BaseChannelRequester::badIOIDStatus);
@@ -1547,7 +1568,12 @@ void ServerPutGetHandler::handleResponse(osiSockAddr* responseFrom,
             return;
         }
 
-        ChannelPutGet::shared_pointer channelPutGet = request->getChannelPutGet();
+        ChannelPutGet::shared_pointer channelPutGet;
+        {
+            Lock L(request->_mutex);
+            if(!(channelPutGet = request->_channelPutGet))
+                return;
+        }
         if (lastRequest)
             channelPutGet->lastRequest();
 
@@ -1697,10 +1723,15 @@ void ServerChannelPutGetRequesterImpl::destroy()
         channelPutGet->destroy();
 }
 
-ChannelPutGet::shared_pointer ServerChannelPutGetRequesterImpl::getChannelPutGet()
+void ServerChannelPutGetRequesterImpl::cancelRequest()
 {
-    //Lock guard(_mutex);
-    return _channelPutGet;
+    ChannelPutGet::shared_pointer cg;
+    {
+        Lock guard(_mutex);
+        cg = _channelPutGet;
+    }
+    if(cg)
+        cg->cancel();
 }
 
 PVStructure::shared_pointer ServerChannelPutGetRequesterImpl::getPutGetPVStructure()
@@ -1825,7 +1856,7 @@ void ServerMonitorHandler::handleResponse(osiSockAddr* responseFrom,
         const bool process = (QOS_PROCESS & qosCode) != 0;
         const bool ack = (QOS_GET_PUT & qosCode) != 0;
 
-        ServerMonitorRequesterImpl::shared_pointer request = static_pointer_cast<ServerMonitorRequesterImpl>(channel->getRequest(ioid));
+        ServerMonitorRequesterImpl::shared_pointer request = dynamic_pointer_cast<ServerMonitorRequesterImpl>(channel->getRequest(ioid));
         if (!request.get())
         {
             BaseChannelRequester::sendFailureMessage((int8)CMD_MONITOR, transport, ioid, qosCode, BaseChannelRequester::badIOIDStatus);
@@ -1849,13 +1880,19 @@ void ServerMonitorHandler::handleResponse(osiSockAddr* responseFrom,
             return;
         }
         */
+        Monitor::shared_pointer monitor;
+        {
+            Lock L(request->_mutex);
+            if(!(monitor = request->_channelMonitor))
+                return;
+        }
 
         if (process)
         {
             if (get)
-                request->getChannelMonitor()->start();
+                monitor->start();
             else
-                request->getChannelMonitor()->stop();
+                monitor->stop();
             //request.stopRequest();
         }
         else if (get)
@@ -1968,11 +2005,8 @@ void ServerMonitorRequesterImpl::destroy()
     }
 }
 
-Monitor::shared_pointer ServerMonitorRequesterImpl::getChannelMonitor()
-{
-    Lock guard(_mutex);
-    return _channelMonitor;
-}
+void ServerMonitorRequesterImpl::cancelRequest()
+{}
 
 void ServerMonitorRequesterImpl::send(ByteBuffer* buffer, TransportSendControl* control)
 {
@@ -1999,16 +2033,14 @@ void ServerMonitorRequesterImpl::send(ByteBuffer* buffer, TransportSendControl* 
     }
     else
     {
-        Monitor::shared_pointer monitor(getChannelMonitor());
-        if (!monitor)
-            return;
-
-        // TODO asCheck ?
-
+        Monitor::shared_pointer monitor;
         bool busy = false;
-        if(_pipeline) {
+        {
             Lock guard(_mutex);
-            busy = _window_open==0;
+            if(!(monitor = _channelMonitor))
+                return;
+            if(_pipeline)
+                busy = _window_open==0;
         }
 
         MonitorElement::Ref element;
@@ -2165,7 +2197,7 @@ void ServerArrayHandler::handleResponse(osiSockAddr* responseFrom,
         const bool setLength = (QOS_GET_PUT & qosCode) != 0;
         const bool getLength = (QOS_PROCESS & qosCode) != 0;
 
-        ServerChannelArrayRequesterImpl::shared_pointer request = static_pointer_cast<ServerChannelArrayRequesterImpl>(channel->getRequest(ioid));
+        ServerChannelArrayRequesterImpl::shared_pointer request = dynamic_pointer_cast<ServerChannelArrayRequesterImpl>(channel->getRequest(ioid));
         if (!request.get())
         {
             BaseChannelRequester::sendFailureMessage((int8)CMD_ARRAY, transport, ioid, qosCode, BaseChannelRequester::badIOIDStatus);
@@ -2179,7 +2211,12 @@ void ServerArrayHandler::handleResponse(osiSockAddr* responseFrom,
             return;
         }
 
-        ChannelArray::shared_pointer channelArray = request->getChannelArray();
+        ChannelArray::shared_pointer channelArray;
+        {
+            Lock L(request->_mutex);
+            if(!(channelArray = request->_channelArray))
+                return;
+        }
         if (lastRequest)
             channelArray->lastRequest();
 
@@ -2189,17 +2226,17 @@ void ServerArrayHandler::handleResponse(osiSockAddr* responseFrom,
             size_t count = SerializeHelper::readSize(payloadBuffer, transport.get());
             size_t stride = SerializeHelper::readSize(payloadBuffer, transport.get());
 
-            request->getChannelArray()->getArray(offset, count, stride);
+            channelArray->getArray(offset, count, stride);
         }
         else if (setLength)
         {
             size_t length = SerializeHelper::readSize(payloadBuffer, transport.get());
 
-            request->getChannelArray()->setLength(length);
+            channelArray->setLength(length);
         }
         else if (getLength)
         {
-            request->getChannelArray()->getLength();
+            channelArray->getLength();
         }
         else
         {
@@ -2342,10 +2379,15 @@ void ServerChannelArrayRequesterImpl::destroy()
         channelArray->destroy();
 }
 
-ChannelArray::shared_pointer ServerChannelArrayRequesterImpl::getChannelArray()
+void ServerChannelArrayRequesterImpl::cancelRequest()
 {
-    //Lock guard(_mutex);
-    return _channelArray;
+    ChannelArray::shared_pointer cg;
+    {
+        Lock guard(_mutex);
+        cg = _channelArray;
+    }
+    if(cg)
+        cg->cancel();
 }
 
 PVArray::shared_pointer ServerChannelArrayRequesterImpl::getPVArray()
@@ -2465,22 +2507,9 @@ void ServerCancelRequestHandler::handleResponse(osiSockAddr* responseFrom,
         return;
     }
 
-    BaseChannelRequester::shared_pointer request(channel->getRequest(ioid));
-    if (!request)
-    {
-        failureResponse(transport, ioid, BaseChannelRequester::badIOIDStatus);
-        return;
+    if(BaseChannelRequester::shared_pointer request = channel->getRequest(ioid)) {
+        request->cancelRequest();
     }
-    //atomic::add(request->bytesRX, payloadSize);
-
-    ChannelRequest::shared_pointer cr = request->getOperation();
-    if (!cr)
-    {
-        failureResponse(transport, ioid, BaseChannelRequester::notAChannelRequestStatus);
-        return;
-    }
-
-    cr->cancel();
 }
 
 void ServerCancelRequestHandler::failureResponse(Transport::shared_pointer const & transport, pvAccessID ioid, const Status& errorStatus)
@@ -2525,7 +2554,7 @@ void ServerProcessHandler::handleResponse(osiSockAddr* responseFrom,
     {
         const bool lastRequest = (QOS_DESTROY & qosCode) != 0;
 
-        ServerChannelProcessRequesterImpl::shared_pointer request = static_pointer_cast<ServerChannelProcessRequesterImpl>(channel->getRequest(ioid));
+        ServerChannelProcessRequesterImpl::shared_pointer request = dynamic_pointer_cast<ServerChannelProcessRequesterImpl>(channel->getRequest(ioid));
         if (!request.get())
         {
             BaseChannelRequester::sendFailureMessage((int8)CMD_PROCESS, transport, ioid, qosCode, BaseChannelRequester::badIOIDStatus);
@@ -2539,10 +2568,17 @@ void ServerProcessHandler::handleResponse(osiSockAddr* responseFrom,
             return;
         }
 
-        if (lastRequest)
-            request->getChannelProcess()->lastRequest();
+        ChannelProcess::shared_pointer channelProcess;
+        {
+            Lock L(request->_mutex);
+            if(!(channelProcess = request->_channelProcess))
+                return;
+        }
 
-        request->getChannelProcess()->process();
+        if (lastRequest)
+            channelProcess->lastRequest();
+
+        channelProcess->process();
     }
 }
 
@@ -2619,10 +2655,15 @@ void ServerChannelProcessRequesterImpl::destroy()
     _channelProcess.reset();
 }
 
-ChannelProcess::shared_pointer ServerChannelProcessRequesterImpl::getChannelProcess()
+void ServerChannelProcessRequesterImpl::cancelRequest()
 {
-    //Lock guard(_mutex);
-    return _channelProcess;
+    ChannelProcess::shared_pointer cg;
+    {
+        Lock guard(_mutex);
+        cg = _channelProcess;
+    }
+    if(cg)
+        cg->cancel();
 }
 
 void ServerChannelProcessRequesterImpl::send(ByteBuffer* buffer, TransportSendControl* control)
@@ -2717,6 +2758,10 @@ void ServerGetFieldRequesterImpl::destroy()
 {
 }
 
+void ServerGetFieldRequesterImpl::cancelRequest()
+{
+}
+
 void ServerGetFieldRequesterImpl::send(ByteBuffer* buffer, TransportSendControl* control)
 {
     control->startMessage((int8)CMD_GET_FIELD, sizeof(int32)/sizeof(int8));
@@ -2766,7 +2811,7 @@ void ServerRPCHandler::handleResponse(osiSockAddr* responseFrom,
     {
         const bool lastRequest = (QOS_DESTROY & qosCode) != 0;
 
-        ServerChannelRPCRequesterImpl::shared_pointer request = static_pointer_cast<ServerChannelRPCRequesterImpl>(channel->getRequest(ioid));
+        ServerChannelRPCRequesterImpl::shared_pointer request = dynamic_pointer_cast<ServerChannelRPCRequesterImpl>(channel->getRequest(ioid));
         if (!request.get())
         {
             BaseChannelRequester::sendFailureMessage((int8)CMD_RPC, transport, ioid, qosCode, BaseChannelRequester::badIOIDStatus);
@@ -2781,7 +2826,12 @@ void ServerRPCHandler::handleResponse(osiSockAddr* responseFrom,
         }
 
         // deserialize put data
-        ChannelRPC::shared_pointer channelRPC = request->getChannelRPC();
+        ChannelRPC::shared_pointer channelRPC;
+        {
+            Lock L(request->_mutex);
+            if(!(channelRPC = request->_channelRPC))
+                return;
+        }
         // pvArgument
         PVStructure::shared_pointer pvArgument;
 
@@ -2870,10 +2920,15 @@ void ServerChannelRPCRequesterImpl::destroy()
         channelRPC->destroy();
 }
 
-ChannelRPC::shared_pointer ServerChannelRPCRequesterImpl::getChannelRPC()
+void ServerChannelRPCRequesterImpl::cancelRequest()
 {
-    //Lock guard(_mutex);
-    return _channelRPC;
+    ChannelRPC::shared_pointer cg;
+    {
+        Lock guard(_mutex);
+        cg = _channelRPC;
+    }
+    if(cg)
+        cg->cancel();
 }
 
 void ServerChannelRPCRequesterImpl::send(ByteBuffer* buffer, TransportSendControl* control)
