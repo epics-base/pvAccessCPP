@@ -47,7 +47,7 @@ public:
     PVAMessage(int8_t version,
                int8_t flags,
                int8_t command,
-               int32_t payloadSize) {
+               uint32_t payloadSize) {
         _version = version;
         _flags = flags;
         _command = command;
@@ -57,7 +57,7 @@ public:
     int8_t _version;
     int8_t _flags;
     int8_t _command;
-    int32_t _payloadSize;
+    uint32_t _payloadSize;
     std::tr1::shared_ptr<epics::pvData::ByteBuffer> _payload;
 
     //memberwise copy constructor/assigment operator
@@ -567,7 +567,7 @@ private:
                "%s: header._flags == 0x81", CURRENT_FUNCTION);
         testOk(header._command == (int8_t)0xEE,
                "%s: header._command == 0xEE", CURRENT_FUNCTION);
-        testOk(header._payloadSize == (int32_t)0xDDCCBBAA,
+        testOk(header._payloadSize == 0xDDCCBBAA,
                "%s: header._payloadSize == 0xDDCCBBAA",
                CURRENT_FUNCTION);
     }
@@ -789,10 +789,10 @@ private:
         codec._readBuffer->put(PVA_CLIENT_PROTOCOL_REVISION);
         codec._readBuffer->put((int8_t)0x80);
         codec._readBuffer->put((int8_t)0x23);
-        const int32_t payloadSize1 = 2;
+        const uint32_t payloadSize1 = 2;
         codec._readBuffer->putInt(payloadSize1);
 
-        for (int32_t i = 0; i < payloadSize1; i++)
+        for (uint32_t i = 0; i < payloadSize1; i++)
             codec._readBuffer->put((int8_t)i);
         // align
         std::size_t aligned = payloadSize1;
@@ -845,11 +845,11 @@ private:
 
         msg._payload->flip();
 
-        testOk((std::size_t)payloadSize1 == msg._payload->getLimit(),
+        testOk(payloadSize1 == msg._payload->getLimit(),
                "%s: payloadSize1, msg._payload->getLimit()",
                CURRENT_FUNCTION);
 
-        for (int32_t i = 0; i < msg._payloadSize; i++) {
+        for (uint32_t i = 0; i < msg._payloadSize; i++) {
             testOk((int8_t)i == msg._payload->getByte(),
                    "%s: (int8_t)i == msg._payload->getByte()",
                    CURRENT_FUNCTION);
@@ -865,11 +865,11 @@ private:
 
         msg._payload->flip();
 
-        testOk((std::size_t)payloadSize2 == msg._payload->getLimit(),
+        testOk(payloadSize2 == msg._payload->getLimit(),
                "%s: payloadSize2 == msg._payload->getLimit()",
                CURRENT_FUNCTION);
 
-        for (int32_t i = 0; i < msg._payloadSize; i++) {
+        for (uint32_t i = 0; i < msg._payloadSize; i++) {
             testOk((int8_t)i == msg._payload->getByte(),
                    "%s: (int8_t)i == msg._payload->getByte()",
                    CURRENT_FUNCTION);
@@ -1044,7 +1044,7 @@ private:
             "%s: payloadSizeSum == msg._payload->getLimit()",
             CURRENT_FUNCTION);
 
-        for (int32_t i = 0; i < msg._payloadSize; i++) {
+        for (uint32_t i = 0; i < msg._payloadSize; i++) {
             testOk((int8_t)i == msg._payload->getByte(),
                    "%s: (int8_t)i == msg._payload->getint8_t()",
                    CURRENT_FUNCTION);
@@ -1059,7 +1059,7 @@ private:
                "%s: msg._flags == 0x81", CURRENT_FUNCTION);
         testOk(msg._command == (int8_t)0xEE,
                "%s: msg._command == 0xEE", CURRENT_FUNCTION);
-        testOk(msg._payloadSize == (int32_t)0xDDCCBBAA,
+        testOk(msg._payloadSize == 0xDDCCBBAA,
                "%s: msg._payloadSize == 0xDDCCBBAA", CURRENT_FUNCTION);
     }
 
@@ -1275,7 +1275,7 @@ private:
             "%s: payloadSizeSum == msg._payload->getLimit()",
             CURRENT_FUNCTION);
 
-        for (int32_t i = 0; i < msg._payloadSize; i++)
+        for (uint32_t i = 0; i < msg._payloadSize; i++)
             testOk((int8_t)i == msg._payload->getByte(),
                    "%s: (int8_t)i == msg._payload->getByte()",
                    CURRENT_FUNCTION);
@@ -1457,7 +1457,7 @@ private:
                                "%s: payloadSizeSum == msg._payload->getLimit()",
                                CURRENT_FUNCTION);
 
-                        for (int32_t i = 0; i < msg._payloadSize; i++) {
+                        for (uint32_t i = 0; i < msg._payloadSize; i++) {
                             testOk((int8_t)i == msg._payload->getByte(),
                                    "%s: (int8_t)i == msg._payload->getByte()",
                                    CURRENT_FUNCTION);
@@ -1551,7 +1551,7 @@ private:
                "%s: header._flags == 0x81", CURRENT_FUNCTION);
         testOk(header._command == (int8_t)0xEE,
                "%s: header._command == 0xEE", CURRENT_FUNCTION);
-        testOk(header._payloadSize == (int32_t)0xDDCCBBAA,
+        testOk(header._payloadSize == 0xDDCCBBAA,
                "%s: header._payloadSize == 0xDDCCBBAA", CURRENT_FUNCTION);
     }
 
@@ -1608,19 +1608,19 @@ private:
         codec._readPayload = true;
 
         codec.startMessage((int8_t)0x23, 0);
-        int32_t payloadSize1 = 1+1;
+        uint32_t payloadSize1 = 1+1;
         codec.ensureBuffer(payloadSize1);
 
-        for (int32_t i = 0; i < payloadSize1; i++)
+        for (uint32_t i = 0; i < payloadSize1; i++)
             codec.getSendBuffer()->put((int8_t)i);
 
         codec.endMessage();
 
         codec.startMessage((int8_t)0x45, 0);
-        int32_t payloadSize2 = 1;
+        uint32_t payloadSize2 = 1;
         codec.ensureBuffer(payloadSize2);
 
-        for (int32_t i = 0; i < payloadSize2; i++)
+        for (uint32_t i = 0; i < payloadSize2; i++)
             codec.getSendBuffer()->put((int8_t)i);
 
         codec.endMessage();
@@ -1655,7 +1655,7 @@ private:
                "%s: payloadSize1 == msg._payload->getLimit()",
                CURRENT_FUNCTION);
 
-        for (int32_t i = 0; i < msg._payloadSize; i++)
+        for (uint32_t i = 0; i < msg._payloadSize; i++)
             testOk((int8_t)i == msg._payload->getByte(),
                    "%s: (int8_t)i == msg._payload->getByte()",
                    CURRENT_FUNCTION);
@@ -1674,7 +1674,7 @@ private:
                "%s: payloadSize2 == msg._payload->getLimit()",
                CURRENT_FUNCTION);
 
-        for (int32_t i = 0; i < msg._payloadSize; i++)
+        for (uint32_t i = 0; i < msg._payloadSize; i++)
             testOk((int8_t)i == msg._payload->getByte(),
                    "%s: (int8_t)i == msg._payload->getByte()",
                    CURRENT_FUNCTION);
@@ -1752,7 +1752,7 @@ private:
                "%s: payloadSizeSum == msg._payload->getLimit()",
                CURRENT_FUNCTION);
 
-        for (int32_t i = 0; i < msg._payloadSize; i++)
+        for (uint32_t i = 0; i < msg._payloadSize; i++)
             testOk((int8_t)i == msg._payload->getByte(),
                    "%s: (int8_t)i == msg._payload->getByte()",
                    CURRENT_FUNCTION);
@@ -1851,7 +1851,7 @@ private:
                                "%s: payloadSizeSum == msg._payload->getLimit()",
                                CURRENT_FUNCTION);
 
-                        for (int32_t i = 0; i < msg._payloadSize; i++) {
+                        for (uint32_t i = 0; i < msg._payloadSize; i++) {
                             if ((int8_t)i != msg._payload->getByte()) {
                                 testFail(
                                     "%s: (int8_t)%d == msg._payload->getByte()",
@@ -2170,7 +2170,7 @@ private:
                "%s: header._flags == 0x(0|8)1", CURRENT_FUNCTION);
         testOk(header._command == (int8_t)0xEE,
                "%s: header._command == 0xEE", CURRENT_FUNCTION);
-        testOk(header._payloadSize == (int32_t)0xDDCCBBAA,
+        testOk(header._payloadSize == 0xDDCCBBAA,
                "%s: header._payloadSize == 0xDDCCBBAA", CURRENT_FUNCTION);
     }
 
@@ -2308,7 +2308,7 @@ private:
                "%s: header._flags == 0x(0|8)1", CURRENT_FUNCTION);
         testOk(header._command == (int8_t)0xEE,
                "%s: header._command == 0xEE", CURRENT_FUNCTION);
-        testOk(header._payloadSize == (int32_t)0xDDCCBBAA,
+        testOk(header._payloadSize == 0xDDCCBBAA,
                "%s: header._payloadSize == 0xDDCCBBAA", CURRENT_FUNCTION);
 
 
@@ -2365,7 +2365,7 @@ private:
                "%s: header._flags == 0x(0|8)1", CURRENT_FUNCTION);
         testOk(header._command == (int8_t)0xEE,
                "%s: header._command == 0xEE", CURRENT_FUNCTION);
-        testOk(header._payloadSize == (int32_t)0xDDCCBBAA,
+        testOk(header._payloadSize == 0xDDCCBBAA,
                "%s: header._payloadSize == 0xDDCCBBAA", CURRENT_FUNCTION);
     }
 
@@ -2445,7 +2445,7 @@ private:
                "%s: header._flags == 0x80", CURRENT_FUNCTION);
         testOk(header._command == (int8_t)0x12,
                "%s: header._command == 0x12", CURRENT_FUNCTION);
-        testOk(header._payloadSize == (int32_t)bytesToSent,
+        testOk(header._payloadSize == bytesToSent,
                "%s: header._payloadSize == bytesToSent",
                CURRENT_FUNCTION);
 
@@ -2459,7 +2459,7 @@ private:
                "%s: bytesToSent == header._payload->getLimit()",
                CURRENT_FUNCTION);
 
-        for (int32_t i = 0; i < header._payloadSize; i++) {
+        for (uint32_t i = 0; i < header._payloadSize; i++) {
             if ((int8_t)i != header._payload->getByte()) {
                 testFail("%s: (int8_t)%d == header._payload->getByte()",
                          CURRENT_FUNCTION, (int)i);
@@ -2654,7 +2654,7 @@ private:
                CURRENT_FUNCTION);
 
 
-        for (int32_t i = 0; i < header._payloadSize; i++) {
+        for (uint32_t i = 0; i < header._payloadSize; i++) {
             if ((int8_t)i != header._payload->getByte()) {
                 testFail("%s: (int8_t)%d == header._payload->getByte()",
                          CURRENT_FUNCTION, (int)i);

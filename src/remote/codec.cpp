@@ -569,7 +569,7 @@ std::size_t AbstractCodec::alignedValue(
 void AbstractCodec::startMessage(
     epics::pvData::int8 command,
     std::size_t ensureCapacity,
-    epics::pvData::int32 payloadSize) {
+    epics::pvData::uint32 payloadSize) {
     _lastMessageStartPosition =
         std::numeric_limits<size_t>::max();     // TODO revise this
     ensureBuffer(

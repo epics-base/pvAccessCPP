@@ -206,7 +206,7 @@ void BlockingUDPTransport::flushSendQueue()
     // noop (note different sent addresses are possible)
 }
 
-void BlockingUDPTransport::startMessage(int8 command, size_t /*ensureCapacity*/, int32 payloadSize) {
+void BlockingUDPTransport::startMessage(int8 command, size_t /*ensureCapacity*/, uint32 payloadSize) {
     _lastMessageStartPosition = _sendBuffer.getPosition();
     _sendBuffer.putByte(PVA_MAGIC);
     _sendBuffer.putByte((_clientServerWithEndianFlag&0x40) ? PVA_SERVER_PROTOCOL_REVISION : PVA_CLIENT_PROTOCOL_REVISION);

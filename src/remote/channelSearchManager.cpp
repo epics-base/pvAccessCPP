@@ -32,7 +32,7 @@ public:
     void endMessage() {}
     void flush(bool /*lastMessageCompleted*/) {}
     void setRecipient(const osiSockAddr& /*sendTo*/) {}
-    void startMessage(epics::pvData::int8 /*command*/, std::size_t /*ensureCapacity*/, epics::pvData::int32 /*payloadSize*/) {}
+    void startMessage(epics::pvData::int8 /*command*/, std::size_t /*ensureCapacity*/, epics::pvData::uint32 /*payloadSize*/) {}
     void ensureBuffer(std::size_t /*size*/) {}
     void flushSerializeBuffer() {}
     void cachedSerialize(const std::tr1::shared_ptr<const epics::pvData::Field>& field, epics::pvData::ByteBuffer* buffer)
