@@ -534,6 +534,8 @@ void AbstractCodec::ensureData(std::size_t size) {
             _startPosition = _socketBuffer.getPosition() - remainingBytes;
             _socketBuffer.setPosition(_startPosition);
 
+            if(std::numeric_limits<size_t>::max() - _storedPayloadSize < remainingBytes)
+                throw io_exception(""); // would overflow, caught and discarded below
             _storedPayloadSize += remainingBytes;
             _storedPosition = _startPosition;
             _storedLimit = _socketBuffer.getLimit();
