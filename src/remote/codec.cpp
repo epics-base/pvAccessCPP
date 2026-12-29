@@ -1855,7 +1855,7 @@ void BlockingClientTCPTransportCodec::send(ByteBuffer* buffer,
         if (session)
         {
             // selected authNZ plug-in name
-            SerializeHelper::serializeString(_authSessionName, buffer, control);
+            SerializeHelper::serializeString(pluginName, buffer, control);
 
             // optional authNZ plug-in initialization data
             SerializationHelper::serializeFull(buffer, control, session->initializationData());
