@@ -15,7 +15,10 @@ void RPCService::request(
         pvd::PVStructure::shared_pointer const & args,
         RPCResponseCallback::shared_pointer const & callback)
 {
-    assert(callback && args);
+    if(!callback)
+        THROW_BASE_EXCEPTION("RPCService request requires callback");
+    if(!args)
+        throw RPCRequestException(pvd::Status::STATUSTYPE_ERROR, "RPC requires arguments");
     pvd::PVStructure::shared_pointer ret;
     pvd::Status sts;
     try {
