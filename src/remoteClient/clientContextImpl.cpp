@@ -158,16 +158,6 @@ public:
             return BitSet::shared_pointer(new BitSet(pvStructureSize));
     }
 
-    static PVField::shared_pointer reuseOrCreatePVField(
-        Field::const_shared_pointer const & field,
-        PVField::shared_pointer const & existingPVField)
-    {
-        if (existingPVField.get() && *field == *existingPVField->getField())
-            return existingPVField;
-        else
-            return pvDataCreate->createPVField(field);
-    }
-
 protected:
 
     const ClientChannelImpl::shared_pointer m_channel;
