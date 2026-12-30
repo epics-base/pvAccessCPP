@@ -2473,7 +2473,7 @@ void ServerCancelRequestHandler::handleResponse(osiSockAddr* responseFrom,
     }
     //atomic::add(request->bytesRX, payloadSize);
 
-    ChannelRequest::shared_pointer cr = dynamic_pointer_cast<ChannelRequest>(request->getOperation());
+    ChannelRequest::shared_pointer cr = request->getOperation();
     if (!cr)
     {
         failureResponse(transport, ioid, BaseChannelRequester::notAChannelRequestStatus);
