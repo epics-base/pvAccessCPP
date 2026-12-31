@@ -166,7 +166,7 @@ public:
     virtual void startMessage(
             epics::pvData::int8 command,
             std::size_t ensureCapacity = 0,
-            epics::pvData::int32 payloadSize = 0) OVERRIDE FINAL;
+            epics::pvData::uint32 payloadSize = 0) OVERRIDE FINAL;
     void putControlMessage(
             epics::pvData::int8 command,
             epics::pvData::int32 data);
@@ -218,7 +218,7 @@ protected:
     int8_t _version;
     int8_t _flags;
     int8_t _command;
-    int32_t _payloadSize; // TODO why not size_t?
+    uint32_t _payloadSize;
     epics::pvData::int32 _remoteTransportSocketReceiveBufferSize;
     //TODO initialize union
     osiSockAddr _sendTo;

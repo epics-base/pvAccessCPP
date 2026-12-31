@@ -25,8 +25,10 @@ PVDataCreatePtr SerializationHelper::_pvDataCreate(getPVDataCreate());
 
 PVStructure::shared_pointer SerializationHelper::deserializePVRequest(ByteBuffer* buffer, DeserializableControl* control)
 {
-    // for now ordinary structure, later can be changed
-    return deserializeStructureFull(buffer, control);
+    PVStructure::shared_pointer ret(deserializeStructureFull(buffer, control));
+    if(!ret)
+        ret = _pvDataCreate->createPVStructure(getFieldCreate()->createStructure());
+    return ret;
 }
 
 PVStructure::shared_pointer SerializationHelper::deserializeStructureAndCreatePVStructure(ByteBuffer* buffer, DeserializableControl* control, PVStructure::shared_pointer const & existingStructure)

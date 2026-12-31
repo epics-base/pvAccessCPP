@@ -534,6 +534,8 @@ void AbstractCodec::ensureData(std::size_t size) {
             _startPosition = _socketBuffer.getPosition() - remainingBytes;
             _socketBuffer.setPosition(_startPosition);
 
+            if(std::numeric_limits<size_t>::max() - _storedPayloadSize < remainingBytes)
+                throw io_exception(""); // would overflow, caught and discarded below
             _storedPayloadSize += remainingBytes;
             _storedPosition = _startPosition;
             _storedLimit = _socketBuffer.getLimit();
@@ -569,7 +571,7 @@ std::size_t AbstractCodec::alignedValue(
 void AbstractCodec::startMessage(
     epics::pvData::int8 command,
     std::size_t ensureCapacity,
-    epics::pvData::int32 payloadSize) {
+    epics::pvData::uint32 payloadSize) {
     _lastMessageStartPosition =
         std::numeric_limits<size_t>::max();     // TODO revise this
     ensureBuffer(
@@ -1664,7 +1666,10 @@ void BlockingServerTCPTransportCodec::authNZInitialize(const std::string& securi
     info->authority = securityPluginName;
 
     if (!plugin->isValidFor(*info))
+    {
         verified(pvData::Status::error("invalid security plug-in name"));
+        return;
+    }
 
     if (IS_LOGGABLE(logLevelDebug))
     {
@@ -1855,7 +1860,7 @@ void BlockingClientTCPTransportCodec::send(ByteBuffer* buffer,
         if (session)
         {
             // selected authNZ plug-in name
-            SerializeHelper::serializeString(_authSessionName, buffer, control);
+            SerializeHelper::serializeString(pluginName, buffer, control);
 
             // optional authNZ plug-in initialization data
             SerializationHelper::serializeFull(buffer, control, session->initializationData());

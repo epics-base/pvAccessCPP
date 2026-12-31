@@ -91,7 +91,7 @@ jobs:
 
           - name: "7.0 MacOS clang"
             base: "7.0"
-            os: macos-latest
+            os: macos-26-intel
             cmp: clang
             configuration: default
 

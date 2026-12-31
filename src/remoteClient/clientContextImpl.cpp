@@ -158,16 +158,6 @@ public:
             return BitSet::shared_pointer(new BitSet(pvStructureSize));
     }
 
-    static PVField::shared_pointer reuseOrCreatePVField(
-        Field::const_shared_pointer const & field,
-        PVField::shared_pointer const & existingPVField)
-    {
-        if (existingPVField.get() && *field == *existingPVField->getField())
-            return existingPVField;
-        else
-            return pvDataCreate->createPVField(field);
-    }
-
 protected:
 
     const ClientChannelImpl::shared_pointer m_channel;
@@ -2800,17 +2790,10 @@ public:
         if (!beaconHandler)
             return;
 
-        // extra data
-        PVFieldPtr data;
-        const FieldConstPtr field = getFieldCreate()->deserialize(payloadBuffer, transport.get());
-        if (field)
-        {
-            data = getPVDataCreate()->createPVField(field);
-            data->deserialize(payloadBuffer, transport.get());
-        }
+        // ignore extra PVData
 
         // notify beacon handler
-        beaconHandler->beaconNotify(responseFrom, version, &timestamp, guid, sequentalID, changeCount, data);
+        beaconHandler->beaconNotify(responseFrom, version, &timestamp, guid, sequentalID, changeCount);
     }
 };
 

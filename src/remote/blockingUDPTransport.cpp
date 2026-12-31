@@ -206,7 +206,7 @@ void BlockingUDPTransport::flushSendQueue()
     // noop (note different sent addresses are possible)
 }
 
-void BlockingUDPTransport::startMessage(int8 command, size_t /*ensureCapacity*/, int32 payloadSize) {
+void BlockingUDPTransport::startMessage(int8 command, size_t /*ensureCapacity*/, uint32 payloadSize) {
     _lastMessageStartPosition = _sendBuffer.getPosition();
     _sendBuffer.putByte(PVA_MAGIC);
     _sendBuffer.putByte((_clientServerWithEndianFlag&0x40) ? PVA_SERVER_PROTOCOL_REVISION : PVA_CLIENT_PROTOCOL_REVISION);
@@ -326,6 +326,23 @@ void BlockingUDPTransport::run() {
     }
 }
 
+namespace {
+// Only these application messages are defined for the UDP transport.
+bool isDatagramCommand(int8 command)
+{
+    switch(command) {
+    case CMD_BEACON:
+    case CMD_ECHO:
+    case CMD_SEARCH:
+    case CMD_SEARCH_RESPONSE:
+    //case CMD_ORIGIN_TAG: // special handling in BlockingUDPTransport::processBuffer()
+        return true;
+    default:
+        return false;
+    }
+}
+} // namespace
+
 bool BlockingUDPTransport::processBuffer(Transport::shared_pointer const & transport,
         osiSockAddr& fromAddress, ByteBuffer* receiveBuffer) {
 
@@ -365,6 +382,9 @@ bool BlockingUDPTransport::processBuffer(Transport::shared_pointer const & trans
         // TODO check this cast (size_t must be 32-bit)
         size_t payloadSize = receiveBuffer->getInt();
 
+        if (payloadSize > 0xffff)
+            return false; // not possible with UDP.
+
         // control message check (skip message)
         if (flags & 0x01)
             continue;
@@ -379,7 +399,7 @@ bool BlockingUDPTransport::processBuffer(Transport::shared_pointer const & trans
         if (unlikely(command == CMD_ORIGIN_TAG))
         {
             // enabled?
-            if (!_tappedNIF.empty())
+            if (!_tappedNIF.empty() && payloadSize >= 16)
             {
                 // 128-bit IPv6 address
                 osiSockAddr originNIFAddress;
@@ -415,12 +435,21 @@ bool BlockingUDPTransport::processBuffer(Transport::shared_pointer const & trans
                 }
             }
         }
-        else
+        else if (likely(isDatagramCommand(command)))
         {
             // handle
             _responseHandler->handleResponse(&fromAddress, transport,
                                              version, command, payloadSize,
                                              &_receiveBuffer);
+        }
+        else if(pvAccessIsLoggable(logLevelDebug))
+        {
+            char strBuffer[64];
+            sockAddrToDottedIP(&fromAddress.sa, strBuffer, sizeof(strBuffer));
+            LOG(logLevelDebug, "UDP %s command %u not valid for UDP, from %s",
+                _remoteName.c_str(), (unsigned)(0xFF&command), strBuffer);
+            // TCP commands in a UDP packet is invalid.  Terminate further processing.
+            return false;
         }
 
         // set position (e.g. in case handler did not read all)

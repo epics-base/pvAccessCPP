@@ -141,7 +141,7 @@ public:
         return false;
     }
 
-    virtual void startMessage(epics::pvData::int8 command, std::size_t ensureCapacity, epics::pvData::int32 payloadSize = 0) OVERRIDE FINAL;
+    virtual void startMessage(epics::pvData::int8 command, std::size_t ensureCapacity, epics::pvData::uint32 payloadSize = 0) OVERRIDE FINAL;
     virtual void endMessage() OVERRIDE FINAL;
 
     virtual void flush(bool /*lastMessageCompleted*/) OVERRIDE FINAL {

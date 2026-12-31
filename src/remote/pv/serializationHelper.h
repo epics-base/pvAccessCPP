@@ -29,7 +29,9 @@ public:
     /**
      * Deserialize PVRequest.
      * @param payloadBuffer data buffer.
-     * @return deserialized PVRequest, can be <code>null</code>.
+     * @return deserialized PVRequest.  Since UNRELEASED, will not be NULL.
+     *
+     * @since UNRELEASED A structure with zero elements is returned in place of a NULL.
      */
     static epics::pvData::PVStructure::shared_pointer deserializePVRequest(epics::pvData::ByteBuffer* payloadBuffer, epics::pvData::DeserializableControl* control);
 
